@@ -1,0 +1,1247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zippy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: sticky top bar with four market tabs. Each market page is one big chart card
+   (name, price, time presets, area curve) followed by tappable cards that switch the chart. */
+:root {
+  --bg: #F2F4F8;
+  --surface: #FFFFFF;
+  --ink: #0D1522;
+  --muted: #5B6778;
+  --line: #E1E5EC;
+  --accent: #F57C2B;
+  --accent-ink: #FFFFFF;
+  --up: #0B8A5D;
+  --down: #D93B3B;
+  --flat: #6B7686;
+  --trend-ink: #FFFFFF;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A0F18; --surface: #101722; --ink: #E8EDF5; --muted: #8D9AAD; --line: #1E2837;
+    --accent: #FF8A3D; --accent-ink: #1A0E04; --up: #2BD48D; --down: #FF6B6B; --flat: #8D9AAD; --trend-ink: #0A0F18;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A0F18; --surface: #101722; --ink: #E8EDF5; --muted: #8D9AAD; --line: #1E2837;
+  --accent: #FF8A3D; --accent-ink: #1A0E04; --up: #2BD48D; --down: #FF6B6B; --flat: #8D9AAD; --trend-ink: #0A0F18;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 15px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; }
+button { font: inherit; color: inherit; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Top bar */
+.top {
+  position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding-inline: max(16px, env(safe-area-inset-left, 0px));
+}
+.top-in { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-block: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+.brand { gap: 10px; }
+.brand .mark { width: 34px; height: 34px; display: block; flex: none; }
+.brand-text { display: flex; flex-direction: column; gap: 3px; }
+.brand .word { font: 700 27px/1 var(--font-display); letter-spacing: -0.045em; color: var(--ink); }
+.brand .tagline { font: 500 11px/1 var(--font-body); letter-spacing: 0.02em; color: var(--muted); white-space: nowrap; }
+nav { display: flex; gap: 4px; flex: 1; min-width: 0; flex-wrap: wrap; }
+nav a { padding: 9px 14px; border-radius: 8px; color: var(--muted); text-decoration: none; font: 500 15px/1.2 var(--font-display); }
+nav a:hover { color: var(--ink); background: var(--surface); }
+nav a[aria-current="page"] { color: var(--accent-ink); background: var(--accent); }
+.theme { border: 1px solid var(--line); background: var(--surface); padding: 8px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.theme:hover { border-color: var(--muted); }
+
+/* Page head */
+.panel[hidden] { display: none; }
+.head { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; padding-block: 28px 18px; }
+.head h1 { margin: 0; font: 700 clamp(28px, 4.5vw, 40px)/1.05 var(--font-display); letter-spacing: -0.025em; }
+.head p { margin: 8px 0 0; color: var(--muted); max-width: 60ch; }
+.status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 500; font-size: 13px; }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--flat); }
+.pill[data-open="true"] i { background: var(--up); }
+
+/* Chart card */
+[data-trend="up"] { --trend: var(--up); }
+[data-trend="down"] { --trend: var(--down); }
+[data-trend="flat"] { --trend: var(--flat); }
+.chart-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; scroll-margin-top: 84px; }
+.chart-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.who { min-width: 0; flex: 1 1 260px; }
+.who h2 { margin: 0; font: 700 22px/1.2 var(--font-display); letter-spacing: -0.015em; }
+.who p { margin: 4px 0 0; color: var(--muted); font-size: 14px; max-width: 60ch; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; background: var(--bg); }
+.seg button { border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 13.5px; padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.figures { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 18px; }
+.price { font: 700 clamp(30px, 5vw, 42px)/1.1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.delta { font-weight: 600; font-size: 15px; color: var(--trend); font-variant-numeric: tabular-nums; }
+.delta span { color: var(--muted); font-weight: 400; }
+.chart { position: relative; margin-top: 8px; min-height: 250px; }
+.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .ax { fill: var(--muted); font: 11.5px var(--font-body); }
+.chart .tip {
+  position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  background: var(--trend); color: var(--trend-ink); font-weight: 600; font-size: 12px; padding: 4px 10px; border-radius: 999px;
+}
+.chart .tip[hidden] { display: none; }
+.state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); text-align: center; padding: 16px; }
+.state { overflow: auto; }
+.state p { margin: 0; max-width: 44ch; }
+.state button { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 500; }
+.why { font-size: 12px; max-width: 100%; }
+.why summary { cursor: pointer; }
+.why pre { margin: 6px 0 0; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.stats div { min-width: 0; }
+.stats dt { color: var(--muted); font-size: 12.5px; }
+.stats dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.legend { margin: 12px 0 0; color: var(--muted); font-size: 12.5px; display: flex; gap: 6px 16px; flex-wrap: wrap; }
+.legend b { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+
+/* Search */
+.search { position: relative; flex: 0 1 300px; min-width: 0; }
+.search input { width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 9px 12px 9px 36px; font: 400 14px/1.2 var(--font-body); }
+.search input::placeholder { color: var(--muted); }
+.search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+.results { position: absolute; top: calc(100% + 6px); left: 0; width: max(100%, 380px); max-width: calc(100vw - 32px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); padding: 6px; max-height: 60vh; overflow: auto; z-index: 20; }
+.results[hidden] { display: none; }
+.res { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.res:hover, .res[aria-selected="true"] { background: var(--bg); }
+.r-main { display: flex; flex-direction: column; min-width: 0; }
+.r-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-sub { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-msg { padding: 12px; color: var(--muted); font-size: 13.5px; }
+@media (max-width: 1200px) {
+  .top { position: relative; }
+  .top-in { gap: 10px 16px; }
+  .brand { margin-right: auto; }
+  .theme { order: 1; }
+  .search { flex: 1 0 100%; order: 2; }
+  .results { width: 100%; }
+  nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav a { flex: none; white-space: nowrap; }
+}
+
+/* Logos */
+.logo { width: 28px; height: 28px; border-radius: 8px; background: #fff; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden; font: 700 13px/1 var(--font-display); color: #475066; }
+.logo img { width: 78%; height: 78%; object-fit: contain; display: block; }
+.logo.lg { width: 38px; height: 38px; border-radius: 10px; font-size: 16px; }
+.logo.fallback { background: var(--bg); color: var(--muted); }
+.who h2 { display: flex; align-items: center; gap: 12px; }
+.c-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* Pick cards */
+.group { padding-top: 28px; }
+.group h3 { margin: 0; font: 700 19px/1.2 var(--font-display); letter-spacing: -0.01em; }
+.group > p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; }
+.card { text-align: left; display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; cursor: pointer; min-width: 0; }
+.card:hover { border-color: var(--muted); }
+.card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.c-name { font: 600 16px/1.25 var(--font-display); }
+.c-desc { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.c-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; }
+.c-main { display: flex; flex-direction: column; min-width: 0; }
+.c-price { font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.c-delta { color: var(--trend); font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+.c-delta span { color: var(--muted); font-weight: 400; }
+.spark { width: 96px; height: 36px; flex: none; }
+.c-load { color: var(--muted); font-size: 13px; }
+
+/* Top performers and losers */
+.movers { padding-top: 32px; }
+.movers-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px 16px; flex-wrap: wrap; }
+.movers-head h3 { margin: 0; font: 700 19px/1.2 var(--font-display); letter-spacing: -0.01em; }
+.movers-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.mv-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
+.mv-col { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; min-width: 0; }
+.mv-col h4 { margin: 0; padding: 12px 12px 6px; font: 600 15px/1.2 var(--font-display); display: flex; align-items: center; gap: 8px; }
+.mv { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; padding: 10px 12px; border-radius: 8px; cursor: pointer; min-width: 0; }
+.mv:hover { background: var(--bg); }
+.mv-rank { width: 14px; flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.mv-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mv-name { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-price { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.mv-pct { flex: none; font-weight: 600; font-size: 13.5px; padding: 4px 10px; border-radius: 999px; color: var(--trend); background: color-mix(in srgb, var(--trend) 13%, transparent); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .mv-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* Annualised return */
+.ann { font-size: 13.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; align-self: center; }
+.ann b { color: var(--trend); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ann[hidden] { display: none; }
+.c-ann { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* Live */
+.live { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.live[data-state="live"] { color: var(--ink); }
+.live[data-state="live"] i { background: var(--up); animation: pulse 2s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--up) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+@keyframes flashUp { from { color: var(--up); } }
+@keyframes flashDown { from { color: var(--down); } }
+.flash-up { animation: flashUp 1s ease-out; }
+.flash-down { animation: flashDown 1s ease-out; }
+
+/* Guide */
+.learn { margin-top: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; }
+.learn summary { cursor: pointer; padding: 14px 0; font: 600 16px/1.3 var(--font-display); }
+.learn dl { margin: 0 0 14px; display: grid; gap: 12px; }
+.learn dt { font-weight: 600; }
+.learn dd { margin: 2px 0 0; color: var(--muted); max-width: 70ch; }
+
+footer { padding-block: 28px 44px; color: var(--muted); font-size: 12.5px; }
+
+@media (max-width: 640px) {
+  .status { align-items: flex-start; }
+  .chart-card { padding: 16px; }
+  .seg { width: 100%; }
+  .seg button { flex: 1; padding-inline: 4px; }
+  nav { gap: 0; }
+  nav a { padding: 8px 8px; font-size: 13.5px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#us" aria-label="Zippy home">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="var(--accent)"/>
+        <path d="M6 22C9.5 22 10 16 13.5 17C17 18 17.5 21 20 15C21.5 11.5 23.5 10 26 9V26H6Z" fill="var(--accent-ink)" opacity=".22"/>
+        <path d="M6 22C9.5 22 10 16 13.5 17C17 18 17.5 21 20 15C21.5 11.5 23.5 10 26 9" fill="none" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="26" cy="9" r="2.7" fill="var(--accent-ink)"/>
+      </svg>
+      <span class="brand-text"><span class="word">zippy</span><span class="tagline">Investing for Everyone</span></span>
+    </a>
+    <nav id="nav" aria-label="Markets"></nav>
+    <div class="search" role="search">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+      <input id="q" type="search" placeholder="Search stocks, funds or coins" autocomplete="off" spellcheck="false" aria-label="Search US or Indian stocks, funds and coins" aria-controls="results">
+      <div class="results" id="results" hidden></div>
+    </div>
+    <button class="theme" id="theme" type="button">Switch theme</button>
+  </div>
+</header>
+
+<main class="wrap" id="panels"></main>
+
+<footer class="wrap">
+  Prices come from Yahoo Finance, Binance and MFAPI (AMFI data) and can be delayed. Zippy shows information only and is not investment advice.
+</footer>
+
+<script>
+/* ---------- What each page shows ---------- */
+const RANGES = {
+  "1D": { name: "today",          y: { range: "1d",  interval: "5m"  }, bz: { interval: "5m",  limit: 288 }, days: 1 },
+  "1W": { name: "past week",      y: { range: "5d",  interval: "15m" }, bz: { interval: "30m", limit: 336 }, days: 7 },
+  "1M": { name: "past month",     y: { range: "1mo", interval: "1d"  }, bz: { interval: "2h",  limit: 360 }, days: 30 },
+  "3M": { name: "past 3 months",  y: { range: "3mo", interval: "1d"  }, bz: { interval: "6h",  limit: 360 }, days: 91 },
+  "1Y": { name: "past year",      y: { range: "1y",  interval: "1d"  }, bz: { interval: "1d",  limit: 365 }, days: 365 },
+  "3Y": { name: "past 3 years", y: { range: "3y", interval: "1wk" }, bz: { interval: "1w", limit: 156 }, days: 1096 },
+  "5Y": { name: "past 5 years",   y: { range: "5y",  interval: "1wk" }, bz: { interval: "1w",  limit: 260 }, days: 1826 }
+};
+const RANGE_TITLES = { "1D": "1 day", "1W": "1 week", "1M": "1 month", "3M": "3 months", "1Y": "1 year", "3Y": "3 years", "5Y": "5 years" };
+const ALL_RANGES = ["1D", "1W", "1M", "3M", "1Y", "5Y"];
+const CARD_RANGE = "1M";
+
+const GREEN_RED_GREY = ["Green and red", "Green means the price went up over the time range you picked. Red means it went down."];
+const TIME_RANGES = ["Time ranges", "1D is one day, 1W one week, 1M one month, 3M three months, 1Y one year and 5Y five years. Longer ranges show the bigger picture."];
+
+const MARKETS = [
+  {
+    id: "us", label: "US Stocks", title: "US Stocks", unit: "usd", tz: "America/New_York", ranges: ALL_RANGES,
+    blurb: "Follow the biggest American companies and the scoreboards that track them.",
+    hoursText: "Trading hours: 9:30 am to 4:00 pm New York time, Monday to Friday",
+    hours: { tz: "America/New_York", open: [9, 30], close: [16, 0], days: [1, 2, 3, 4, 5] },
+    groups: [
+      { title: "Market scoreboards", sub: "Each one tracks a group of companies as a single number, so you can see how the market is doing.",
+        assets: [
+          { name: "S&P 500", desc: "The 500 biggest US companies", src: "yahoo", sym: "^GSPC", unit: "points" },
+          { name: "Nasdaq 100", desc: "100 large, tech-focused companies", src: "yahoo", sym: "^NDX", unit: "points" },
+          { name: "Dow Jones", desc: "30 well-known US companies", src: "yahoo", sym: "^DJI", unit: "points" },
+          { name: "Russell 2000", desc: "2,000 smaller US companies", src: "yahoo", sym: "^RUT", unit: "points" }
+        ] },
+      { title: "Popular companies", sub: "Prices are per share, in US dollars.",
+        assets: [
+          { name: "Apple", desc: "iPhone and Mac maker", src: "yahoo", sym: "AAPL" },
+          { name: "Microsoft", desc: "Windows, Office and cloud", src: "yahoo", sym: "MSFT" },
+          { name: "Nvidia", desc: "Chips that power AI", src: "yahoo", sym: "NVDA" },
+          { name: "Alphabet", desc: "Google, YouTube and Android", src: "yahoo", sym: "GOOGL" },
+          { name: "Amazon", desc: "Online shopping and cloud", src: "yahoo", sym: "AMZN" },
+          { name: "Tesla", desc: "Electric cars", src: "yahoo", sym: "TSLA" },
+          { name: "Meta", desc: "Facebook and Instagram", src: "yahoo", sym: "META" },
+          { name: "JPMorgan", desc: "The largest US bank", src: "yahoo", sym: "JPM" }
+        ] }
+    ],
+    guide: [
+      ["Share", "A small piece of ownership in a company. Its price moves as people buy and sell."],
+      ["Market scoreboard", "A group of companies tracked together as one number. If the S&P 500 is up, most big US companies are up on average."],
+      GREEN_RED_GREY, TIME_RANGES
+    ]
+  },
+  {
+    id: "india", label: "Indian Stocks", title: "Indian Stocks", unit: "inr", tz: "Asia/Kolkata", ranges: ALL_RANGES,
+    blurb: "Follow India's biggest companies and the Nifty and Sensex scoreboards.",
+    hoursText: "Trading hours: 9:15 am to 3:30 pm India time, Monday to Friday",
+    hours: { tz: "Asia/Kolkata", open: [9, 15], close: [15, 30], days: [1, 2, 3, 4, 5] },
+    groups: [
+      { title: "Market scoreboards", sub: "Each one tracks a group of companies as a single number, so you can see how the market is doing.",
+        assets: [
+          { name: "Nifty 50", desc: "The 50 biggest companies on the NSE", src: "yahoo", sym: "^NSEI", unit: "points" },
+          { name: "Sensex", desc: "The 30 biggest companies on the BSE", src: "yahoo", sym: "^BSESN", unit: "points" },
+          { name: "Bank Nifty", desc: "India's biggest banks", src: "yahoo", sym: "^NSEBANK", unit: "points" },
+          { name: "Nifty IT", desc: "India's top IT companies", src: "yahoo", sym: "^CNXIT", unit: "points" }
+        ] },
+      { title: "Popular companies", sub: "Prices are per share, in rupees.",
+        assets: [
+          { name: "Reliance", desc: "Oil, retail and Jio", src: "yahoo", sym: "RELIANCE.NS" },
+          { name: "HDFC Bank", desc: "India's largest private bank", src: "yahoo", sym: "HDFCBANK.NS" },
+          { name: "ICICI Bank", desc: "A large private bank", src: "yahoo", sym: "ICICIBANK.NS" },
+          { name: "Infosys", desc: "IT services", src: "yahoo", sym: "INFY.NS" },
+          { name: "TCS", desc: "India's biggest IT company", src: "yahoo", sym: "TCS.NS" },
+          { name: "Bharti Airtel", desc: "Mobile and broadband", src: "yahoo", sym: "BHARTIARTL.NS" },
+          { name: "ITC", desc: "FMCG, hotels and cigarettes", src: "yahoo", sym: "ITC.NS" },
+          { name: "SBI", desc: "The largest government bank", src: "yahoo", sym: "SBIN.NS" }
+        ] }
+    ],
+    guide: [
+      ["Share", "A small piece of ownership in a company. Its price moves as people buy and sell."],
+      ["Nifty 50 and Sensex", "Scoreboards for India's biggest companies. Nifty follows the NSE exchange and Sensex follows the BSE exchange."],
+      GREEN_RED_GREY, TIME_RANGES
+    ]
+  },
+  {
+    id: "crypto", label: "Crypto", title: "Cryptocurrency", unit: "usd", tz: undefined, ranges: ALL_RANGES,
+    blurb: "Digital money you can buy and sell at any hour. Prices can swing a lot, so try the longer time ranges too.",
+    hoursText: "Trades all day, every day. Prices are in US dollars.",
+    hours: { always: true },
+    groups: [
+      { title: "Popular coins", sub: "Tap a coin to see its chart.",
+        assets: [
+          { name: "Bitcoin", desc: "The first and biggest cryptocurrency", src: "binance", sym: "BTCUSDT" },
+          { name: "Ethereum", desc: "Runs apps and smart contracts", src: "binance", sym: "ETHUSDT" },
+          { name: "Solana", desc: "Fast, low-cost network", src: "binance", sym: "SOLUSDT" },
+          { name: "XRP", desc: "Built for payments", src: "binance", sym: "XRPUSDT" },
+          { name: "BNB", desc: "The Binance exchange coin", src: "binance", sym: "BNBUSDT" },
+          { name: "Dogecoin", desc: "The original meme coin", src: "binance", sym: "DOGEUSDT" },
+          { name: "Cardano", desc: "Research-led network", src: "binance", sym: "ADAUSDT" },
+          { name: "Avalanche", desc: "Network for apps and finance", src: "binance", sym: "AVAXUSDT" }
+        ] }
+    ],
+    guide: [
+      ["Coin", "Digital money that lives on a computer network instead of in a bank."],
+      ["Big swings", "Crypto prices can move 10% or more in a single day. A longer time range helps you see past the daily noise."],
+      GREEN_RED_GREY, TIME_RANGES
+    ]
+  },
+  {
+    id: "funds", label: "Mutual Funds", title: "Mutual Funds", unit: "inr", tz: "Asia/Kolkata", ranges: ["1M", "3M", "1Y", "3Y", "5Y"],
+    blurb: "A mutual fund pools money from many people and invests it for them. Its price per unit is called NAV and updates once a day.",
+    hoursText: "Prices (NAV) are published once a day, after markets close",
+    hours: { always: false, label: "Updates once a day" },
+    groups: [
+      { title: "Popular funds", sub: "Direct plans, growth option. Prices are NAV in rupees.",
+        assets: [
+          { name: "Nifty 50 Index Fund", desc: "Index fund. Copies the Nifty 50.", src: "mf", q: "UTI Nifty 50 Index Fund Direct Growth" },
+          { name: "Flexi Cap Fund", desc: "Mixes large and small companies, plus some overseas stocks.", src: "mf", q: "Parag Parikh Flexi Cap Fund Direct Growth" },
+          { name: "Large Cap Fund", desc: "Invests in India's biggest companies.", src: "mf", q: "Nippon India Large Cap Fund Direct Growth" },
+          { name: "Small Cap Fund", desc: "Smaller companies. Bigger ups and downs.", src: "mf", q: "SBI Small Cap Fund Direct Growth" },
+          { name: "Tax Saver Fund", desc: "ELSS. Saves tax, money is locked in for 3 years.", src: "mf", q: "Quant ELSS Tax Saver Fund Direct Growth" },
+          { name: "Liquid Fund", desc: "Parks spare cash with very small ups and downs.", src: "mf", q: "ICICI Prudential Liquid Fund Direct Growth" }
+        ] },
+      { title: "Market benchmarks", sub: "Handy to compare a fund with what the overall market did.",
+        assets: [
+          { name: "Nifty 50", desc: "The 50 biggest companies on the NSE", src: "yahoo", sym: "^NSEI", unit: "points" },
+          { name: "Sensex", desc: "The 30 biggest companies on the BSE", src: "yahoo", sym: "^BSESN", unit: "points" }
+        ] }
+    ],
+    guide: [
+      ["Mutual fund", "A pool of money from many people, run by a professional who buys shares or bonds on the group's behalf."],
+      ["NAV", "The price of one unit of a fund. It is worked out once a day, so these charts show one point per day."],
+      ["Index fund", "A fund that copies a scoreboard such as the Nifty 50 instead of picking companies one by one."],
+      ["Annualised return", "The average growth per year over a longer period. If a fund grew 36% over 3 years, that is about 10.8% a year, because each year's growth builds on the last. Zippy shows it for 1 year or longer, since a few weeks of growth can't be fairly turned into a yearly figure."],
+      ["Direct plan", "A version of the fund with lower costs because you buy straight from the fund company."],
+      GREEN_RED_GREY, ["Time ranges", "1M is one month, 3M three months, 1Y one year, 3Y three years and 5Y five years. Funds are built for the long run, so the longer ranges tell you more."]
+    ]
+  }
+];
+MARKETS.forEach(m => m.groups.forEach(g => g.assets.forEach(a => {
+  a.id = m.id + "-" + (a.sym || a.q).replace(/[^A-Za-z0-9]+/g, "-").toLowerCase();
+  a.unit = a.unit || m.unit;
+  a.tz = m.tz;
+  a.annual = m.id === "funds";
+})));
+
+/* ---------- Logos (website icons, crypto icons; letter badge if one fails to load) ---------- */
+const LOGO_DOMAINS = {
+  "^GSPC": "spglobal.com", "^NDX": "nasdaq.com", "^DJI": "dowjones.com", "^RUT": "lseg.com",
+  "^NSEI": "nseindia.com", "^NSEBANK": "nseindia.com", "^CNXIT": "nseindia.com", "^BSESN": "bseindia.com",
+  "AAPL": "apple.com", "MSFT": "microsoft.com", "NVDA": "nvidia.com", "GOOGL": "google.com",
+  "AMZN": "amazon.com", "TSLA": "tesla.com", "META": "meta.com", "JPM": "jpmorganchase.com",
+  "RELIANCE.NS": "ril.com", "HDFCBANK.NS": "hdfcbank.com", "ICICIBANK.NS": "icicibank.com", "INFY.NS": "infosys.com",
+  "TCS.NS": "tcs.com", "BHARTIARTL.NS": "airtel.in", "ITC.NS": "itcportal.com", "SBIN.NS": "sbi.co.in",
+  "UTI Nifty 50 Index Fund Direct Growth": "utimf.com",
+  "Parag Parikh Flexi Cap Fund Direct Growth": "amc.ppfas.com",
+  "Nippon India Large Cap Fund Direct Growth": "mf.nipponindiaim.com",
+  "SBI Small Cap Fund Direct Growth": "sbimf.com",
+  "Quant ELSS Tax Saver Fund Direct Growth": "quantmutual.com",
+  "ICICI Prudential Liquid Fund Direct Growth": "icicipruamc.com"
+};
+const AMC_DOMAINS = [
+  [/^uti\b/i, "utimf.com"], [/^hdfc\b/i, "hdfcfund.com"], [/parag parikh/i, "amc.ppfas.com"], [/^nippon/i, "mf.nipponindiaim.com"],
+  [/^sbi\b/i, "sbimf.com"], [/^icici/i, "icicipruamc.com"], [/^kotak/i, "kotakmf.com"], [/^mirae/i, "miraeassetmf.co.in"],
+  [/^motilal/i, "motilaloswalmf.com"], [/^quant\b/i, "quantmutual.com"], [/^axis\b/i, "axismf.com"], [/^bandhan/i, "bandhanmutual.com"],
+  [/^franklin/i, "franklintempletonindia.com"], [/^aditya birla|^birla/i, "mutualfund.adityabirlacapital.com"], [/^dsp\b/i, "dspim.com"],
+  [/^tata\b/i, "tatamutualfund.com"], [/^invesco/i, "invescomutualfund.com"], [/^edelweiss/i, "edelweissmf.com"], [/^canara/i, "canararobeco.com"],
+  [/^hsbc/i, "assetmanagement.hsbc.co.in"], [/^sundaram/i, "sundarammutual.com"], [/^pgim/i, "pgimindiamf.com"], [/^navi\b/i, "navimutualfund.com"]
+];
+function logoURLs(a) {
+  const urls = [], sym = a.sym || "";
+  if (a.src === "binance" || /-USD$/.test(sym)) {
+    const base = (a.src === "binance" ? sym.replace(/USDT$/, "") : sym.replace(/-USD$/, "")).toLowerCase();
+    urls.push("https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/" + base + ".png", "https://assets.coincap.io/assets/icons/" + base + "@2x.png");
+    return urls;
+  }
+  let domain = LOGO_DOMAINS[a.sym || a.q];
+  if (!domain && a.src === "mf") { const hit = AMC_DOMAINS.find(([re]) => re.test(a.q || a.name || "")); if (hit) domain = hit[1]; }
+  if (domain) urls.push("https://www.google.com/s2/favicons?domain=" + domain + "&sz=128");
+  if (a.src === "yahoo" && sym && !sym.startsWith("^")) {
+    urls.push("https://financialmodelingprep.com/image-stock/" + encodeURIComponent(sym) + ".png", "https://assets.parqet.com/logos/symbol/" + encodeURIComponent(sym) + "?format=png");
+  }
+  return urls;
+}
+function logoEl(a, large) {
+  const box = document.createElement("span");
+  box.className = "logo" + (large ? " lg" : "");
+  const urls = logoURLs(a);
+  const letter = () => { box.replaceChildren(a.name.trim()[0].toUpperCase()); box.classList.add("fallback"); };
+  const tryNext = i => {
+    if (i >= urls.length) return letter();
+    const img = new Image();
+    img.alt = ""; img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => tryNext(i + 1));
+    img.addEventListener("load", () => { if (img.naturalWidth < 8) tryNext(i + 1); });
+    img.src = urls[i];
+    box.replaceChildren(img);
+  };
+  tryNext(0);
+  return box;
+}
+
+/* ---------- Data: free public sources, no keys ---------- */
+const queue = []; let active = 0;
+function enqueue(fn) {
+  return new Promise((resolve, reject) => { queue.push({ fn, resolve, reject }); pump(); });
+}
+function pump() {
+  while (active < 4 && queue.length) {
+    const job = queue.shift(); active++;
+    job.fn().then(job.resolve, job.reject).finally(() => { active--; pump(); });
+  }
+}
+/* When the page is served by server.js, prices go through its /api route first (no browser blocking). */
+let localProxy = /^https?:$/.test(location.protocol);
+function getJSON(urls, priority) {
+  const run = async () => {
+    const tries = (localProxy ? ["/api?u=" + encodeURIComponent(urls[0])] : []).concat(urls);
+    const notes = [];
+    for (const u of tries) {
+      const isLocal = u.startsWith("/api?");
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      try {
+        const r = await fetch(u, { signal: ctrl.signal });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return await r.json();
+      } catch (e) {
+        const msg = e.name === "AbortError" ? "timed out" : String(e.message);
+        if (isLocal && /HTTP 404|JSON|Unexpected/.test(msg)) localProxy = false;
+        notes.push((isLocal ? "Zippy server" : new URL(u, location.href).hostname) + ": " + msg);
+      } finally { clearTimeout(timer); }
+    }
+    const err = new Error("No data"); err.notes = notes; throw err;
+  };
+  return priority ? run() : enqueue(run);
+}
+const cache = new Map();
+function cached(key, ttl, make) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.p;
+  const entry = { at: Date.now(), p: null, val: null };
+  entry.p = make().then(v => { entry.val = v; return v; }, e => { cache.delete(key); throw e; });
+  cache.set(key, entry);
+  return entry.p;
+}
+
+async function loadYahoo(a, r) {
+  const q = r === "3Y" ? { range: "5y", interval: "1wk" } : RANGES[r].y;
+  const path = `/v8/finance/chart/${encodeURIComponent(a.sym)}?range=${q.range}&interval=${q.interval}&includePrePost=false`;
+  const direct = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"].map(h => h + path);
+  const enc = encodeURIComponent(direct[0]);
+  const json = await getJSON([...direct, "https://corsproxy.io/?url=" + enc, "https://api.allorigins.win/raw?url=" + enc]);
+  const res = json && json.chart && json.chart.result && json.chart.result[0];
+  if (!res || !res.timestamp) throw new Error("No prices");
+  const close = res.indicators.quote[0].close, t = [], v = [];
+  res.timestamp.forEach((ts, i) => { if (close[i] != null) { t.push(ts * 1000); v.push(close[i]); } });
+  if (r === "3Y") { const cut = Date.now() - RANGES["3Y"].days * 864e5, k = t.findIndex(x => x >= cut); if (k > 0) { t.splice(0, k); v.splice(0, k); } }
+  if (v.length < 2) throw new Error("Not enough prices");
+  if (res.meta) { if (res.meta.currency) a.currency = res.meta.currency; if (res.meta.exchangeTimezoneName && !a.tz) a.tz = res.meta.exchangeTimezoneName; }
+  const prev = res.meta && res.meta.chartPreviousClose;
+  return { t, v, base: r === "1D" && typeof prev === "number" ? prev : v[0] };
+}
+
+async function loadBinance(a, r) {
+  const q = RANGES[r].bz;
+  const qs = `/api/v3/klines?symbol=${a.sym}&interval=${q.interval}&limit=${q.limit}`;
+  const rows = await getJSON(["https://data-api.binance.vision" + qs, "https://api.binance.com" + qs]);
+  if (!Array.isArray(rows) || rows.length < 2) throw new Error("No prices");
+  const t = rows.map(x => x[0]), v = rows.map(x => parseFloat(x[4]));
+  return { t, v, base: v[0] };
+}
+
+async function loadFund(a, r) {
+  const hist = await cached("mf:" + a.id, 6 * 3600e3, async () => {
+    if (!a.code) {
+      const list = await getJSON(["https://api.mfapi.in/mf/search?q=" + encodeURIComponent(a.q)]);
+      const pick = (list || []).find(x => /direct/i.test(x.schemeName) && /growth/i.test(x.schemeName) && !/idcw|dividend|bonus|payout|reinvest/i.test(x.schemeName));
+      if (!pick) throw new Error("Fund not found");
+      a.code = pick.schemeCode; a.fullName = pick.schemeName;
+    }
+    const json = await getJSON(["https://api.mfapi.in/mf/" + a.code]);
+    if (!json || !Array.isArray(json.data)) throw new Error("No NAV data");
+    if (json.meta && json.meta.scheme_name) a.fullName = json.meta.scheme_name;
+    return json.data.map(d => { const [dd, mm, yy] = d.date.split("-"); return [Date.UTC(+yy, +mm - 1, +dd), parseFloat(d.nav)]; })
+      .filter(x => isFinite(x[1])).reverse();
+  });
+  const cutoff = hist[hist.length - 1][0] - RANGES[r].days * 864e5;
+  let part = hist.filter(x => x[0] >= cutoff);
+  if (part.length < 2) part = hist.slice(-2);
+  return { t: part.map(x => x[0]), v: part.map(x => x[1]), base: part[0][1] };
+}
+
+function loadSeries(a, r) {
+  const loader = a.src === "yahoo" ? loadYahoo : a.src === "binance" ? loadBinance : loadFund;
+  return cached(a.id + ":" + r, 120e3, () => loader(a, r));
+}
+
+/* ---------- Formatting ---------- */
+function money(v, a) {
+  if (a.unit === "points") return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const d = Math.abs(v) < 1 ? 4 : 2, cur = a.currency || (a.unit === "inr" ? "INR" : "USD");
+  try { return v.toLocaleString(cur === "INR" ? "en-IN" : "en-US", { style: "currency", currency: cur, minimumFractionDigits: d, maximumFractionDigits: d }); }
+  catch (e) { return v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) + " " + cur; }
+}
+function deltaInfo(last, base) {
+  const change = last - base, pct = base ? (change / base) * 100 : 0;
+  const trend = change >= 0 ? "up" : "down";
+  return { change, pct, trend, arrow: trend === "up" ? "▲" : "▼" };
+}
+function deltaText(info, a, withAmount) {
+  const sign = info.change >= 0 ? "+" : "-";
+  const pct = `${sign}${Math.abs(info.pct).toFixed(2)}%`;
+  if (!withAmount) return `${info.arrow} ${pct}`;
+  const amt = a.unit === "points" ? Math.abs(info.change).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " pts" : money(Math.abs(info.change), a);
+  return `${info.arrow} ${sign}${amt} (${pct})`;
+}
+const dtfCache = {};
+function dtf(tz, opts) {
+  const k = (tz || "local") + JSON.stringify(opts);
+  return dtfCache[k] || (dtfCache[k] = new Intl.DateTimeFormat("en-IN", Object.assign({ timeZone: tz }, opts)));
+}
+function axisLabel(t, r, tz) {
+  if (r === "1D") return dtf(tz, { hour: "numeric", minute: "2-digit", hour12: true }).format(t);
+  if (r === "1W") return dtf(tz, { weekday: "short", day: "numeric" }).format(t);
+  if (r === "1M" || r === "3M") return dtf(tz, { day: "numeric", month: "short" }).format(t);
+  return dtf(tz, { month: "short", year: "numeric" }).format(t);
+}
+function tipLabel(t, r, tz) {
+  if (r === "1D" || r === "1W") return dtf(tz, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(t);
+  return dtf(tz, { day: "numeric", month: "short", year: "numeric" }).format(t);
+}
+
+/* ---------- Annualised return ---------- */
+function annualised(s, k) {
+  const i = k == null ? s.v.length - 1 : k;
+  const years = (s.t[i] - s.t[0]) / (365.25 * 864e5);
+  if (years < 0.95 || !(s.base > 0) || !(s.v[i] > 0)) return null;
+  return Math.pow(s.v[i] / s.base, 1 / years) - 1;
+}
+const fmtPct = x => (x >= 0 ? "+" : "-") + Math.abs(x * 100).toFixed(2) + "%";
+function periodName(s, r) {
+  const tooShort = RANGES[r].days >= 365 && (s.t[s.t.length - 1] - s.t[0]) < 0.9 * RANGES[r].days * 864e5;
+  return tooShort ? "since it started" : RANGES[r].name;
+}
+
+/* ---------- Drawing ---------- */
+let uid = 0;
+function thin(n, max) {
+  if (n <= max) return Array.from({ length: n }, (_, i) => i);
+  const out = [], step = (n - 1) / (max - 1);
+  for (let i = 0; i < max; i++) out.push(Math.round(i * step));
+  return out;
+}
+function smoothPath(pts) {
+  const n = pts.length;
+  if (n < 2) return "";
+  const dx = [], ms = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; ms[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+  const tg = [ms[0]];
+  for (let i = 1; i < n - 1; i++) {
+    if (ms[i - 1] * ms[i] <= 0) tg[i] = 0;
+    else { const c = dx[i - 1] + dx[i]; tg[i] = 3 * c / ((c + dx[i]) / ms[i - 1] + (c + dx[i - 1]) / ms[i]); }
+  }
+  tg[n - 1] = ms[n - 2];
+  let d = `M${pts[0][0].toFixed(2)},${pts[0][1].toFixed(2)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i];
+    d += `C${(pts[i][0] + h / 3).toFixed(2)},${(pts[i][1] + tg[i] * h / 3).toFixed(2)} ${(pts[i + 1][0] - h / 3).toFixed(2)},${(pts[i + 1][1] - tg[i + 1] * h / 3).toFixed(2)} ${pts[i + 1][0].toFixed(2)},${pts[i + 1][1].toFixed(2)}`;
+  }
+  return d;
+}
+function niceTicks(lo, hi, count) {
+  const raw = (hi - lo) / count, pow = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / pow;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * pow, ticks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) ticks.push(+v.toFixed(10));
+  return { ticks, step };
+}
+function gradient(id) {
+  return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--trend);stop-opacity:.34"/><stop offset="1" style="stop-color:var(--trend);stop-opacity:0"/></linearGradient>`;
+}
+
+const ro = new ResizeObserver(entries => entries.forEach(e => {
+  const h = e.target;
+  if (h._redraw && Math.round(e.contentRect.width) !== h._w) h._redraw();
+}));
+
+function drawChart(host, series, rangeId, a, onHover) {
+  host.replaceChildren();
+  const w = Math.max(280, Math.round(host.clientWidth)), h = w < 560 ? 250 : 330;
+  host._w = w; host._redraw = () => drawChart(host, series, rangeId, a, onHover);
+  if (!host._ro) { host._ro = true; ro.observe(host); }
+
+  const m = { l: w < 560 ? 50 : 60, r: 14, t: 34, b: 28 }, pw = w - m.l - m.r, ph = h - m.t - m.b;
+  const idx = thin(series.v.length, 140), vals = idx.map(i => series.v[i]), n = vals.length;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.12 || Math.abs(hi) * 0.01 || 1; lo -= pad; hi += pad;
+  const { ticks, step } = niceTicks(lo, hi, 4);
+  const X = k => m.l + (n === 1 ? 0 : k / (n - 1)) * pw, Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+  const loc = a.unit === "inr" || a.currency === "INR" ? "en-IN" : "en-US", dec = step >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(step)));
+  const pts = vals.map((v, k) => [X(k), Y(v)]);
+  const line = smoothPath(pts), base = m.t + ph;
+  const area = `${line}L${pts[n - 1][0].toFixed(2)},${base}L${pts[0][0].toFixed(2)},${base}Z`;
+  const gid = "g" + (++uid);
+
+  const grid = ticks.map(v => `<line class="grid" x1="${m.l}" x2="${w - m.r}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="ax" x="${m.l - 10}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${v.toLocaleString(loc, { minimumFractionDigits: dec, maximumFractionDigits: dec })}</text>`).join("");
+  const xs = [0, .25, .5, .75, 1].map((f, j) => {
+    const k = Math.round(f * (n - 1));
+    return `<text class="ax" x="${X(k).toFixed(1)}" y="${h - 8}" text-anchor="${j === 0 ? "start" : j === 4 ? "end" : "middle"}">${axisLabel(series.t[idx[k]], rangeId, a.tz)}</text>`;
+  }).join("");
+
+  const total = deltaInfo(series.v[series.v.length - 1], series.base);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `${a.name} price chart for the ${RANGES[rangeId].name}, ${total.trend} ${Math.abs(total.pct).toFixed(1)} percent`);
+  svg.innerHTML = `<defs>${gradient(gid)}</defs>${grid}${xs}
+    <path d="${area}" fill="url(#${gid})"/>
+    <path d="${line}" fill="none" stroke="var(--trend)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${pts[n - 1][0].toFixed(1)}" cy="${pts[n - 1][1].toFixed(1)}" r="4.5" fill="var(--surface)" stroke="var(--trend)" stroke-width="2.5"/>
+    <line class="xh" y1="${m.t}" y2="${base}" stroke="var(--trend)" stroke-width="1.5" stroke-dasharray="4 4" visibility="hidden"/>
+    <circle class="dot" r="6.5" fill="var(--surface)" stroke="var(--trend)" stroke-width="3.5" visibility="hidden"/>
+    <rect x="${m.l}" y="0" width="${pw}" height="${h}" fill="transparent"/>`;
+  host.append(svg);
+
+  const tip = document.createElement("div");
+  tip.className = "tip"; tip.hidden = true; host.append(tip);
+  const xh = svg.querySelector(".xh"), dot = svg.querySelector(".dot"), hit = svg.querySelector("rect");
+  const show = k => {
+    const x = X(k), y = Y(vals[k]);
+    xh.setAttribute("x1", x); xh.setAttribute("x2", x); xh.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("visibility", "visible");
+    tip.textContent = `${money(vals[k], a)} · ${tipLabel(series.t[idx[k]], rangeId, a.tz)}`;
+    tip.hidden = false;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = Math.min(Math.max(x, half), w - half) + "px";
+    onHover(idx[k]);
+  };
+  const hide = () => { xh.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.hidden = true; host._hover = false; onHover(null); };
+  const move = ev => {
+    host._hover = true;
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * (w / r.width);
+    show(Math.max(0, Math.min(n - 1, Math.round((px - m.l) / pw * (n - 1)))));
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerdown", move);
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("pointercancel", hide);
+}
+
+function sparkline(series) {
+  const idx = thin(series.v.length, 36), vals = idx.map(i => series.v[i]), n = vals.length;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const pts = vals.map((v, k) => [2 + k / (n - 1) * 96, 3 + (1 - (v - lo) / (hi - lo)) * 30]);
+  const line = smoothPath(pts), gid = "s" + (++uid);
+  return `<defs>${gradient(gid)}</defs><path d="${line}L98,36L2,36Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="var(--trend)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+}
+
+/* ---------- Theme ---------- */
+try { const saved = localStorage.getItem("zippy-theme"); if (saved) document.documentElement.dataset.theme = saved; } catch (e) {}
+function currentTheme() {
+  const t = document.documentElement.dataset.theme;
+  return t === "dark" || t === "light" ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+document.getElementById("theme").addEventListener("click", () => {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("zippy-theme", next); } catch (e) {}
+});
+
+/* ---------- Market open/closed ---------- */
+function isOpenNow(h) {
+  if (h.always === true) return { open: true, text: "Open all day" };
+  if (h.always === false) return { open: false, text: h.label };
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: h.tz, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
+  const get = t => parts.find(p => p.type === t).value;
+  const day = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[get("weekday")];
+  const mins = (+get("hour") % 24) * 60 + +get("minute");
+  const open = h.days.includes(day) && mins >= h.open[0] * 60 + h.open[1] && mins < h.close[0] * 60 + h.close[1];
+  return { open, text: open ? "Market open" : "Market closed" };
+}
+
+/* ---------- Search any stock, fund or coin ---------- */
+const searchBox = document.getElementById("q"), resultsBox = document.getElementById("results");
+const SEARCH_TYPES = { EQUITY: "Stock", ETF: "ETF", INDEX: "Index", CRYPTOCURRENCY: "Crypto" };
+// Zippy covers US stocks and ETFs, Indian stocks (NSE, BSE), major US and Indian indices, crypto in US dollars and Indian mutual funds.
+const US_EXCHANGES = /^(NMS|NGM|NCM|NYQ|NYS|ASE|PCX|BTS|BATS|NAS)$/;
+const INDEX_OK = new Set(["^GSPC", "^NDX", "^DJI", "^RUT", "^IXIC", "^VIX", "^NSEI", "^BSESN", "^NSEBANK", "^CNXIT", "^CNXFIN", "^CNXAUTO", "^CNXPHARMA", "^NSMIDCP"]);
+function allowedQuote(q) {
+  const sym = q.symbol || "", ex = q.exchange || "", disp = q.exchDisp || "";
+  if (!sym) return false;
+  if (q.quoteType === "CRYPTOCURRENCY") return /-USD$/.test(sym);
+  if (q.quoteType === "INDEX") return INDEX_OK.has(sym);
+  if (q.quoteType !== "EQUITY" && q.quoteType !== "ETF") return false;
+  if (/\.NS$/.test(sym)) return ex === "NSI" || /^NSE$/i.test(disp);
+  if (/\.BO$/.test(sym)) return ex === "BSE" || ex === "BOM" || /^(BSE|Bombay)/i.test(disp);
+  return !sym.includes(".") && (US_EXCHANGES.test(ex) || /^(NASDAQ|NYSE)/i.test(disp));
+}
+let searchToken = 0, searchTimer = 0, found = [], activeIdx = -1;
+
+async function runSearch(text) {
+  const token = ++searchToken;
+  const y2 = "https://query2.finance.yahoo.com/v1/finance/search?q=" + encodeURIComponent(text) + "&quotesCount=10&newsCount=0&listsCount=0";
+  const y1 = y2.replace("query2", "query1"), enc = encodeURIComponent(y2);
+  const [yahoo, funds] = await Promise.allSettled([
+    getJSON([y2, y1, "https://corsproxy.io/?url=" + enc, "https://api.allorigins.win/raw?url=" + enc], true),
+    getJSON(["https://api.mfapi.in/mf/search?q=" + encodeURIComponent(text)], true)
+  ]);
+  if (token !== searchToken) return;
+  const out = [];
+  if (yahoo.status === "fulfilled") {
+    ((yahoo.value && yahoo.value.quotes) || []).forEach(q => {
+      const type = SEARCH_TYPES[q.quoteType];
+      if (!type || !allowedQuote(q)) return;
+      out.push({ kind: "yahoo", name: q.shortname || q.longname || q.symbol, sym: q.symbol, quoteType: q.quoteType, type, exch: q.exchDisp || "", sub: q.symbol + " · " + type + (q.exchDisp ? " · " + q.exchDisp : "") });
+    });
+  }
+  if (funds.status === "fulfilled" && Array.isArray(funds.value)) {
+    funds.value
+      .filter(f => /growth/i.test(f.schemeName) && !/idcw|dividend|bonus|payout/i.test(f.schemeName))
+      .sort((a, b) => /direct/i.test(b.schemeName) - /direct/i.test(a.schemeName))
+      .slice(0, 4)
+      .forEach(f => out.push({ kind: "mf", name: f.schemeName.split(" - ")[0], full: f.schemeName, code: f.schemeCode, sub: "Mutual fund · India · price (NAV) once a day" }));
+  }
+  found = out;
+  if (out.length) renderResults(out);
+  else if (yahoo.status === "rejected" && funds.status === "rejected") renderResults([], "We couldn't search right now. Check your internet connection and try again.");
+  else renderResults([], "No matches. Zippy covers US stocks, Indian stocks, crypto and Indian mutual funds. Try the company name or its ticker symbol.");
+}
+
+function renderResults(list, msg) {
+  resultsBox.replaceChildren();
+  activeIdx = -1;
+  if (msg) { const d = document.createElement("div"); d.className = "res-msg"; d.textContent = msg; resultsBox.append(d); }
+  list.forEach(r => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "res"; b.setAttribute("aria-selected", "false");
+    const main = document.createElement("span"); main.className = "r-main";
+    const n = document.createElement("span"); n.className = "r-name"; n.textContent = r.name;
+    const s = document.createElement("span"); s.className = "r-sub"; s.textContent = r.sub;
+    main.append(n, s);
+    b.append(logoEl(r.kind === "mf" ? { name: r.name, src: "mf", q: r.full } : { name: r.name, src: "yahoo", sym: r.sym }, false), main);
+    b.addEventListener("click", () => pickResult(r));
+    resultsBox.append(b);
+  });
+  resultsBox.hidden = false;
+}
+
+function pickResult(r) {
+  const m = MARKETS.find(x => x.ui && !x.ui.sec.hidden) || MARKETS[0];
+  const a = r.kind === "mf"
+    ? { id: "search-mf-" + r.code, name: r.name, desc: "Mutual fund · price (NAV) updates once a day", src: "mf", annual: true, q: r.full, code: r.code, fullName: r.full, unit: "inr", tz: "Asia/Kolkata" }
+    : { id: "search-" + r.sym, name: r.name, desc: r.type + (r.exch ? " · " + r.exch : "") + " · " + r.sym, src: "yahoo", sym: r.sym, unit: r.quoteType === "INDEX" ? "points" : "auto" };
+  resultsBox.hidden = true;
+  searchBox.value = ""; searchBox.blur();
+  selectAsset(m, a);
+  m.ui.card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function moveActive(step) {
+  const rows = [...resultsBox.querySelectorAll(".res")];
+  if (!rows.length) return;
+  activeIdx = (activeIdx + step + rows.length) % rows.length;
+  rows.forEach((x, i) => x.setAttribute("aria-selected", String(i === activeIdx)));
+  rows[activeIdx].scrollIntoView({ block: "nearest" });
+}
+
+searchBox.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const text = searchBox.value.trim();
+  if (!text) { searchToken++; resultsBox.hidden = true; return; }
+  renderResults([], "Searching…");
+  searchTimer = setTimeout(() => runSearch(text), 250);
+});
+searchBox.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); moveActive(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
+  else if (e.key === "Escape") { resultsBox.hidden = true; }
+  else if (e.key === "Enter") {
+    e.preventDefault();
+    const r = found[activeIdx >= 0 ? activeIdx : 0];
+    if (r && !resultsBox.hidden && resultsBox.querySelector(".res")) pickResult(r);
+  }
+});
+searchBox.addEventListener("focus", () => { if (searchBox.value.trim() && resultsBox.children.length) resultsBox.hidden = false; });
+document.addEventListener("click", e => { if (!e.target.closest(".search")) resultsBox.hidden = true; });
+
+/* ---------- Page ---------- */
+const nav = document.getElementById("nav"), panels = document.getElementById("panels");
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+MARKETS.forEach(m => {
+  const a = el("a", null, m.label); a.href = "#" + m.id; a.dataset.id = m.id; nav.append(a);
+});
+
+function buildPanel(m) {
+  const sec = el("section", "panel"); sec.id = "panel-" + m.id;
+  sec.innerHTML = `
+    <div class="head">
+      <div><h1>${m.title}</h1><p>${m.blurb}</p></div>
+      <div class="status"><span class="pill" data-role="pill"><i></i><em style="font-style:normal"></em></span><span>${m.hoursText}</span></div>
+    </div>
+    <div class="chart-card" data-role="card" data-trend="flat">
+      <div class="chart-top">
+        <div class="who"><h2 data-role="name"></h2><p data-role="desc"></p></div>
+        <div class="seg" role="group" aria-label="Time range"></div>
+      </div>
+      <div class="figures"><div class="price" data-role="price">&nbsp;</div><div class="delta" data-role="delta"></div><div class="ann" data-role="ann" hidden></div><div class="live" data-role="live"></div></div>
+      <div class="chart" data-role="chart"></div>
+      <dl class="stats">
+        <div><dt>Started at</dt><dd data-role="s-start">–</dd></div>
+        <div><dt>Highest</dt><dd data-role="s-high">–</dd></div>
+        <div><dt>Lowest</dt><dd data-role="s-low">–</dd></div>
+      </dl>
+      <p class="legend"><span><b style="background:var(--up)"></b>Went up</span><span><b style="background:var(--down)"></b>Went down</span></p>
+    </div>`;
+  const ui = m.ui = { sec, card: sec.querySelector('[data-role="card"]'), chart: sec.querySelector('[data-role="chart"]'), token: 0, range: m.id === "funds" ? "3Y" : (m.ranges.includes("1M") ? "1M" : m.ranges[0]), cards: {} };
+  const q = r => sec.querySelector(`[data-role="${r}"]`);
+  ui.name = q("name"); ui.desc = q("desc"); ui.price = q("price"); ui.delta = q("delta"); ui.ann = q("ann"); ui.live = q("live");
+  ui.sStart = q("s-start"); ui.sHigh = q("s-high"); ui.sLow = q("s-low");
+  ui.pill = q("pill");
+
+  const seg = sec.querySelector(".seg");
+  m.ranges.forEach(r => {
+    const b = el("button", null, r); b.type = "button"; b.title = RANGE_TITLES[r]; b.setAttribute("aria-label", RANGE_TITLES[r]);
+    b.setAttribute("aria-pressed", String(r === ui.range));
+    b.addEventListener("click", () => { ui.range = r; seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); refreshChart(m); });
+    seg.append(b);
+  });
+
+  m.groups.forEach(g => {
+    const wrap = el("div", "group", `<h3>${g.title}</h3><p>${g.sub}</p>`);
+    const cards = el("div", "cards");
+    g.assets.forEach(a => {
+      const c = el("button", "card", `<span class="c-head"><span class="c-name">${a.name}</span></span><span class="c-desc">${a.desc}</span>
+        <span class="c-row"><span class="c-main"><span class="c-price c-load">Loading…</span><span class="c-delta"></span><span class="c-ann"></span></span><svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"></svg></span>`);
+      c.type = "button"; c.dataset.trend = "flat"; c.setAttribute("aria-pressed", "false");
+      c.querySelector(".c-head").prepend(logoEl(a, false));
+      c.addEventListener("click", () => {
+        selectAsset(m, a);
+        const r = ui.card.getBoundingClientRect();
+        if (r.top < 70 || r.bottom > innerHeight) ui.card.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      ui.cards[a.id] = c; cards.append(c); a._card = c;
+    });
+    wrap.append(cards); sec.append(wrap);
+  });
+
+  /* Top performers and top losers, ranked from the items listed on this page */
+  const mvRanges = m.id === "funds" ? ["1M", "3M", "1Y", "3Y", "5Y"] : ["1D", "1W", "1M", "1Y"];
+  const mv = ui.movers = { range: m.id === "funds" ? "1Y" : mvRanges[0], token: 0 };
+  const mvEl = el("div", "movers", `<div class="movers-head"><div><h3>Top performers and top losers</h3><p data-role="mv-sub"></p></div><div class="seg" role="group" aria-label="Ranking time range"></div></div><div class="mv-cols"><div class="mv-col" data-role="mv-up"></div><div class="mv-col" data-role="mv-down"></div></div>`);
+  mv.sub = mvEl.querySelector('[data-role="mv-sub"]');
+  mv.up = mvEl.querySelector('[data-role="mv-up"]');
+  mv.down = mvEl.querySelector('[data-role="mv-down"]');
+  const mvSeg = mvEl.querySelector(".seg");
+  mvRanges.forEach(r => {
+    const b = el("button", null, r); b.type = "button"; b.title = RANGE_TITLES[r]; b.setAttribute("aria-label", RANGE_TITLES[r]);
+    b.setAttribute("aria-pressed", String(r === mv.range));
+    b.addEventListener("click", () => { mv.range = r; mvSeg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); renderMovers(m); });
+    mvSeg.append(b);
+  });
+  sec.append(mvEl);
+  renderMovers(m);
+
+  const guide = el("details", "learn");
+  guide.innerHTML = `<summary>New here? Plain-English guide</summary><dl>${m.guide.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}</dl>`;
+  sec.append(guide);
+  panels.append(sec);
+
+  m.groups.forEach(g => g.assets.forEach(a => loadCard(m, a)));
+  selectAsset(m, m.groups[0].assets[0]);
+}
+
+function moverAsset(m, x) {
+  if (x.kind === "mf") return { id: "search-mf-" + x.code, name: x.name, desc: "Mutual fund · price (NAV) updates once a day", src: "mf", annual: true, q: x.full, code: x.code, fullName: x.full, unit: "inr", tz: "Asia/Kolkata" };
+  if (x.kind === "binance") return { id: "crypto-" + x.sym.toLowerCase(), name: x.name, desc: "Crypto · " + x.sym.replace(/USDT$/, "") + " in US dollars", src: "binance", sym: x.sym, unit: "usd" };
+  return { id: "search-" + x.sym, name: x.name, desc: "Stock · " + x.sym, src: "yahoo", sym: x.sym, unit: "auto", currency: x.currency };
+}
+function fetchMovers(m, r) {
+  return cached("mv:" + m.id + ":" + r, 120e3, async () => {
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 120000);
+    try {
+      const res = await fetch("/movers?market=" + m.id + "&range=" + r, { signal: ctrl.signal });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    } finally { clearTimeout(timer); }
+  });
+}
+
+function renderMovers(m, quiet) {
+  const mv = m.ui.movers, token = ++mv.token, r = mv.range;
+  const head = kind => `<h4><span style="color:var(--${kind})">${kind === "up" ? "▲" : "▼"}</span>${kind === "up" ? "Top performers" : "Top losers"}</h4>`;
+  const note = (col, kind, msg) => { col.innerHTML = head(kind) + `<div class="res-msg">${msg}</div>`; };
+  if (!quiet) { note(mv.up, "up", "Loading…"); note(mv.down, "down", "Loading…"); }
+
+  const fill = (col, kind, list) => {
+    col.innerHTML = head(kind);
+    list.forEach((x, i) => {
+      const b = el("button", "mv"); b.type = "button"; b.dataset.trend = x.info.trend;
+      const rank = el("span", "mv-rank", String(i + 1));
+      const main = el("span", "mv-main"), name = el("span", "mv-name"), price = el("span", "mv-price");
+      name.textContent = x.a.name; price.textContent = money(x.last, x.a) + (x.g == null ? "" : " · " + fmtPct(x.g) + " a year"); main.append(name, price);
+      const pct = el("span", "mv-pct"); pct.textContent = `${x.info.change >= 0 ? "+" : "-"}${Math.abs(x.info.pct).toFixed(2)}%`;
+      b.append(rank, logoEl(x.a, false), main, pct);
+      b.addEventListener("click", () => { selectAsset(m, x.a); m.ui.card.scrollIntoView({ behavior: "smooth", block: "start" }); });
+      col.append(b);
+    });
+  };
+
+  // Fallback: rank only the items listed on this page.
+  const listed = () => {
+    const pool = [], seen = new Set();
+    m.groups.forEach(g => g.assets.forEach(a => { if (a.unit !== "points" && !seen.has(a.id)) { seen.add(a.id); pool.push(a); } }));
+    const longRange = RANGES[r].days >= 365;
+    Promise.allSettled(pool.map(a => loadSeries(a, r).then(s => {
+      if (longRange && (s.t[s.t.length - 1] - s.t[0]) < 0.9 * RANGES[r].days * 864e5) throw new Error("too new");
+      const last = s.v[s.v.length - 1];
+      return { a, last, info: deltaInfo(last, s.base), g: a.annual ? annualised(s) : null };
+    }))).then(res => {
+      if (token !== mv.token) return;
+      const rows = res.filter(x => x.status === "fulfilled").map(x => x.value).sort((p, q) => q.info.pct - p.info.pct);
+      if (rows.length < 2) { const msg = "We couldn't load enough prices to rank these. Try again in a moment."; note(mv.up, "up", msg); note(mv.down, "down", msg); return; }
+      const n = Math.min(3, Math.floor(rows.length / 2));
+      fill(mv.up, "up", rows.slice(0, n));
+      fill(mv.down, "down", rows.slice(-n).reverse());
+    });
+  };
+
+  if (!localProxy) {
+    mv.sub.textContent = "Run Zippy with node server.js to rank the whole market. For now this ranks only the items listed above.";
+    listed(); return;
+  }
+  if (!quiet) mv.sub.textContent = "Checking the whole market. The first check can take up to a minute.";
+  fetchMovers(m, r).then(data => {
+    if (token !== mv.token) return;
+    mv.sub.textContent = `Ranked from ${data.count} ${data.label}, ${r === "1D" ? "today" : "over the " + RANGES[r].name}. Tap one to see its chart.`;
+    const toRow = x => ({ a: moverAsset(m, x), last: x.price, info: { change: x.pct, pct: x.pct, trend: x.pct >= 0 ? "up" : "down" }, g: x.cagr == null ? null : x.cagr });
+    fill(mv.up, "up", data.gainers.map(toRow));
+    fill(mv.down, "down", data.losers.map(toRow));
+  }).catch(() => {
+    if (token !== mv.token) return;
+    if (quiet) return;
+    mv.sub.textContent = "We couldn't check the whole market just now, so this ranks only the items listed above.";
+    listed();
+  });
+}
+
+const cardRange = m => m.id === "funds" ? "3Y" : CARD_RANGE;
+function paintCard(m, a, s, cr) {
+  const c = a._card;
+  const last = s.v[s.v.length - 1], info = deltaInfo(last, s.base);
+  c.dataset.trend = info.trend;
+  const priceEl = c.querySelector(".c-price"), deltaEl = c.querySelector(".c-delta");
+  const label = m.id === "funds" ? (periodName(s, cr) === "since it started" ? "since start" : "in 3 yrs") : periodName(s, cr);
+  const show = v => { priceEl.textContent = money(v, a); deltaEl.innerHTML = `${deltaText(deltaInfo(v, s.base), a, false)} <span>${label}</span>`; c._shown = v; };
+  const prev = c._shown;
+  priceEl.classList.remove("c-load");
+  show(last);
+  if (prev != null && prev !== last) { flash(priceEl, last > prev); tween(c, prev, last, show); }
+  const g = a.annual ? annualised(s) : null;
+  c.querySelector(".c-ann").textContent = g == null ? "" : `${fmtPct(g)} a year`;
+  c.querySelector(".spark").innerHTML = sparkline(s);
+}
+function loadCard(m, a) {
+  const c = a._card, cr = cardRange(m);
+  loadSeries(a, cr).then(s => { a._cardSeries = s; paintCard(m, a, s, cr); }).catch(() => {
+    const p = c.querySelector(".c-price"); p.textContent = "Not available"; p.classList.add("c-load");
+  });
+}
+
+function selectAsset(m, a) {
+  const ui = m.ui; ui.asset = a;
+  Object.entries(ui.cards).forEach(([id, c]) => c.setAttribute("aria-pressed", String(id === a.id)));
+  ui.name.replaceChildren(logoEl(a, true), document.createTextNode(a.name));
+  ui.desc.textContent = a.desc;
+  refreshChart(m);
+  syncSocket();
+}
+
+function showState(ui, html) { ui.chart.innerHTML = `<div class="state">${html}</div>`; }
+
+function paintChart(m, s) {
+  const ui = m.ui, a = ui.asset, r = ui.range, prevShown = ui._shown;
+    if (a.fullName) ui.desc.textContent = a.desc + " · " + a.fullName;
+    const last = s.v[s.v.length - 1], info = deltaInfo(last, s.base);
+    ui.card.dataset.trend = info.trend;
+    const fig = (k, override) => {
+      const price = override != null ? override : (k == null ? last : s.v[k]), d = deltaInfo(price, s.base);
+      ui._shown = price;
+      ui.price.textContent = money(price, a);
+      ui.delta.innerHTML = `${deltaText(d, a, true)} <span>${periodName(s, r)}</span>`;
+      if (a.annual) {
+        const g = annualised(s, k);
+        ui.ann.hidden = false;
+        ui.ann.innerHTML = g == null ? "Annualised return shows for 1 year or longer" : `Annualised return <b>${fmtPct(g)} a year</b>`;
+      } else ui.ann.hidden = true;
+    };
+    fig(null);
+    ui.sStart.textContent = money(s.base, a);
+    ui.sHigh.textContent = money(Math.max(...s.v), a);
+    ui.sLow.textContent = money(Math.min(...s.v), a);
+    drawChart(ui.chart, s, r, a, fig);
+    if (ui._lp != null && ui._lp !== last) flash(ui.price, last > ui._lp);
+    ui._lp = last;
+    if (prevShown != null && prevShown !== last && !ui.chart._hover) tween(ui, prevShown, last, v => fig(null, v));
+    renderLiveLabel(m);
+}
+
+function refreshChart(m) {
+  const ui = m.ui, a = ui.asset, r = ui.range, token = ++ui.token;
+  showState(ui, "Loading prices…");
+  ui.price.innerHTML = "&nbsp;"; ui.delta.textContent = ""; ui.ann.hidden = true; ui.series = null; ui._lp = null; ui._shown = undefined; cancelAnimationFrame(ui._raf);
+  ui.sStart.textContent = ui.sHigh.textContent = ui.sLow.textContent = "–";
+  loadSeries(a, r).then(s => {
+    if (token !== ui.token) return;
+    ui.series = s;
+    ui.chart.replaceChildren();
+    paintChart(m, s);
+  }).catch(e => {
+    if (token !== ui.token) return;
+    showState(ui, `<p>We couldn't load prices right now. Check your internet connection and try again.</p><button type="button">Try again</button><details class="why"><summary>Technical details</summary><pre></pre></details>`);
+    ui.chart.querySelector("pre").textContent = ((e && e.notes) || [String(e && e.message)]).join("\n");
+    ui.chart.querySelector("button").addEventListener("click", () => { cache.delete(a.id + ":" + r); refreshChart(m); });
+  });
+}
+
+/* ---------- Live prices ---------- */
+const SESSIONS = { "America/New_York": { open: [9, 30], close: [16, 0] }, "Asia/Kolkata": { open: [9, 15], close: [15, 30] } };
+function marketOpenFor(a) {
+  if (a.src === "binance" || /-USD$/.test(a.sym || "")) return true;
+  if (a.src === "mf") return false;
+  const ses = SESSIONS[a.tz];
+  if (!ses) return true;
+  return isOpenNow({ tz: a.tz, open: ses.open, close: ses.close, days: [1, 2, 3, 4, 5] }).open;
+}
+const fmtClock = ts => new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+function flash(elm, up) {
+  elm.classList.remove("flash-up", "flash-down");
+  void elm.offsetWidth;
+  elm.classList.add(up ? "flash-up" : "flash-down");
+}
+// Count from one number to another. `apply(v)` draws the number; `holder` remembers the running animation.
+function tween(holder, from, to, apply, ms) {
+  cancelAnimationFrame(holder._raf);
+  if (!isFinite(from) || from === to) { apply(to); return; }
+  const t0 = performance.now(), dur = ms || 750;
+  const step = now => {
+    const k = Math.max(0, Math.min(1, (now - t0) / dur));
+    apply(k < 1 ? from + (to - from) * (1 - Math.pow(1 - k, 3)) : to);
+    if (k < 1) holder._raf = requestAnimationFrame(step);
+  };
+  apply(from);
+  holder._raf = requestAnimationFrame(step);
+}
+const activeMarket = () => MARKETS.find(x => x.ui && !x.ui.sec.hidden);
+
+function renderLiveLabel(m) {
+  const ui = m.ui, a = ui.asset;
+  if (!a || !ui.live) return;
+  let state = "idle", text;
+  if (a.src === "mf") text = "Price (NAV) updates once a day";
+  else if (!marketOpenFor(a)) text = "Market closed · showing the last price";
+  else {
+    if (!a._tickAt) a._tickAt = Date.now();
+    if (Date.now() - a._tickAt > 90e3) text = "Last updated " + fmtClock(a._tickAt);
+    else { state = "live"; text = "Live · " + fmtClock(a._tickAt); }
+  }
+  ui.live.dataset.state = state;
+  ui.live.innerHTML = "<i></i>" + text;
+}
+
+// A new price arrives: write it into every saved chart for that item, then repaint what is on screen.
+const dirty = new Set();
+let flushTimer = 0;
+function applyTick(a, price) {
+  if (!(price > 0)) return;
+  a._tickAt = Date.now();
+  for (const [k, e] of cache) {
+    if (e.val && Array.isArray(e.val.v) && k.startsWith(a.id + ":")) e.val.v[e.val.v.length - 1] = price;
+  }
+  dirty.add(a);
+  if (!flushTimer) flushTimer = setTimeout(flushLive, 400);
+}
+function flushLive() {
+  flushTimer = 0;
+  const m = activeMarket();
+  if (m) dirty.forEach(a => {
+    if (a._card && a._cardSeries) paintCard(m, a, a._cardSeries, cardRange(m));
+    if (m.ui.asset === a && m.ui.series && !m.ui.chart._hover) paintChart(m, m.ui.series);
+  });
+  dirty.clear();
+}
+
+// Crypto: a live stream from Binance, one message per coin per second.
+const SOCKET_HOSTS = ["wss://stream.binance.com:9443", "wss://data-stream.binance.vision"];
+const live = { ws: null, key: "", syms: new Map(), hostIdx: 0 };
+const wsCovered = a => a.src === "binance" && live.ws && live.ws.readyState === 1 && live.syms.has(a.sym);
+function openSocket(key, syms) {
+  let ws;
+  try { ws = new WebSocket(SOCKET_HOSTS[live.hostIdx % SOCKET_HOSTS.length] + "/stream?streams=" + syms.map(x => x.toLowerCase() + "@miniTicker").join("/")); }
+  catch (e) { return; }
+  live.ws = ws;
+  let opened = false;
+  ws.onopen = () => { opened = true; };
+  ws.onmessage = ev => {
+    try { const d = JSON.parse(ev.data).data; (live.syms.get(d.s) || []).forEach(a => applyTick(a, parseFloat(d.c))); } catch (e) { /* ignore a bad message */ }
+  };
+  ws.onclose = () => {
+    if (live.ws !== ws) return;
+    live.ws = null;
+    if (!opened) live.hostIdx++;
+    setTimeout(() => { if (live.key === key && !live.ws && !document.hidden) openSocket(key, syms); }, 3000);
+  };
+}
+function syncSocket() {
+  const m = activeMarket(), map = new Map();
+  const add = a => {
+    if (!a || a.src !== "binance") return;
+    if (!map.has(a.sym)) map.set(a.sym, []);
+    if (!map.get(a.sym).includes(a)) map.get(a.sym).push(a);
+  };
+  if (m && m.id === "crypto") m.groups.forEach(g => g.assets.forEach(add));
+  if (m && m.ui) add(m.ui.asset);
+  const key = [...map.keys()].sort().join(",");
+  live.syms = map;
+  if (key === live.key && (live.ws || !key)) return;
+  live.key = key;
+  if (live.ws) { const old = live.ws; live.ws = null; old.close(); }
+  if (key) openSocket(key, [...map.keys()]);
+}
+
+// Stocks (and any coin without a stream): ask for the latest price every few seconds while the exchange is open.
+async function fetchLatest(a) {
+  if (a.src === "yahoo") {
+    const path = "/v8/finance/chart/" + encodeURIComponent(a.sym) + "?range=1d&interval=1d&includePrePost=false";
+    const json = await getJSON(["https://query1.finance.yahoo.com" + path, "https://query2.finance.yahoo.com" + path], true);
+    const meta = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta;
+    return meta && typeof meta.regularMarketPrice === "number" ? meta.regularMarketPrice : null;
+  }
+  if (a.src === "binance") {
+    const q = "/api/v3/ticker/price?symbol=" + a.sym;
+    const json = await getJSON(["https://data-api.binance.vision" + q, "https://api.binance.com" + q], true);
+    return json ? parseFloat(json.price) : null;
+  }
+  return null;
+}
+function pollLive(withCards) {
+  const m = activeMarket();
+  if (!m || document.hidden) return;
+  const want = a => a && a.src !== "mf" && !wsCovered(a) && marketOpenFor(a);
+  const targets = new Set();
+  if (want(m.ui.asset)) targets.add(m.ui.asset);
+  if (withCards) m.groups.forEach(g => g.assets.forEach(a => { if (want(a) && a._cardSeries) targets.add(a); }));
+  targets.forEach(a => fetchLatest(a).then(p => { if (p) applyTick(a, p); }).catch(() => {}));
+}
+
+function updateStatus() {
+  MARKETS.forEach(m => {
+    if (!m.ui) return;
+    const s = isOpenNow(m.hours);
+    m.ui.pill.dataset.open = String(s.open);
+    m.ui.pill.querySelector("em").textContent = s.text;
+  });
+}
+
+function route() {
+  const id = MARKETS.some(m => m.id === location.hash.slice(1)) ? location.hash.slice(1) : MARKETS[0].id;
+  const cur = MARKETS.find(m => m.id === id);
+  MARKETS.forEach(m => { if (m.ui) m.ui.sec.hidden = m !== cur; });
+  if (!cur.ui) buildPanel(cur);
+  cur.ui.sec.hidden = false;
+  nav.querySelectorAll("a").forEach(a => { if (a.dataset.id === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  document.title = cur.label + " · Zippy";
+  updateStatus();
+  syncSocket(); pollLive(true);
+}
+
+addEventListener("hashchange", route);
+setInterval(() => { updateStatus(); const am = activeMarket(); if (am && am.ui.asset) renderLiveLabel(am); }, 30000);
+setInterval(() => { if (!document.hidden) pollLive(false); }, 10000);
+setInterval(() => { if (!document.hidden) pollLive(true); }, 30000);
+setInterval(() => {
+  const am = activeMarket();
+  if (!document.hidden && localProxy && am && am.ui.movers.range === "1D") { cache.delete("mv:" + am.id + ":1D"); renderMovers(am, true); }
+}, 120000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncSocket(); pollLive(true); } });
+route();
+</script>
+</body>
+</html>

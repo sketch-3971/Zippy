@@ -1,0 +1,12 @@
+{
+  "name": "zippy",
+  "version": "1.0.0",
+  "description": "Zippy: Investing for Everyone",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
